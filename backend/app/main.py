@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import models  # noqa: F401  registers the tables
+from app.matches import router as matches_router
 from app.simulator import start_simulator
 
 
@@ -13,6 +14,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
+app.include_router(matches_router)
 
 
 @app.get("/api/health")
