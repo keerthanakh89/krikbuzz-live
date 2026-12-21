@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-
+from dotenv import load_dotenv
+load_dotenv()
 JWT_SECRET = os.environ.get("JWT_SECRET", "dev-only-change-me")
 JWT_ALGORITHM = "HS256"
 TOKEN_HOURS = 24

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krikbuzz Live</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0 auto; padding: 16px; max-width: 560px; background: #f5f5f7; color: #111; }
+  h1 { font-size: 1.4rem; margin: 0 0 12px; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  section { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 12px; box-shadow: 0 1px 2px #0002; }
+  input, button { font: inherit; width: 100%; box-sizing: border-box; padding: 10px; margin: 4px 0; }
+  button { background: #1d4ed8; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; }
+  .row button { flex: 1; }
+  .score { font-size: 1.3rem; font-weight: 600; margin: 4px 0 8px; }
+  .feed { max-height: 260px; overflow: auto; font-size: .92rem; }
+  .feed div { padding: 6px 0; border-bottom: 1px solid #eee; }
+  .muted { color: #666; font-size: .9rem; }
+  .err { color: #b91c1c; font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>Krikbuzz Live</h1>
+
+<section>
+  <h2>Account</h2>
+  <label for="name">Name (sign up only)</label>
+  <input id="name" autocomplete="name">
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="username">
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password">
+  <div class="row">
+    <button id="login">Log in</button>
+    <button id="signup">Sign up</button>
+  </div>
+  <p id="authMsg" class="err" role="alert"></p>
+</section>
+
+<section>
+  <h2>Live match</h2>
+  <p id="status" class="muted" aria-live="polite">Connecting…</p>
+  <p id="score" class="score">0/0 (0.0 ov) · RR 0.00</p>
+  <div id="feed" class="feed"><p class="muted">Waiting for balls…</p></div>
+</section>
+
+<section>
+  <h2>Predict the next over's runs</h2>
+  <div class="row">
+    <button class="bucket" data-bucket="0-5" disabled>0–5</button>
+    <button class="bucket" data-bucket="6-10" disabled>6–10</button>
+    <button class="bucket" data-bucket="11+" disabled>11+</button>
+  </div>
+  <p id="predMsg" class="muted" aria-live="polite"></p>
+</section>
+
+<section>
+  <h2>Leaderboard</h2>
+  <ol id="board"><li class="muted">Loading…</li></ol>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem("kb_token");
+let lastSeq = 0, runs = 0, wickets = 0, legal = 0;
+
+function setLoggedIn(on) {
+  document.querySelectorAll(".bucket").forEach((b) => (b.disabled = !on));
+}
+
+async function authRequest(path, body) {
+  $("authMsg").textContent = "";
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    $("authMsg").textContent = data.detail || "Something went wrong";
+    return;
+  }
+  token = data.token;
+  localStorage.setItem("kb_token", token);
+  $("authMsg").textContent = `Logged in as ${data.user.name}`;
+  setLoggedIn(true);
+}
+
+async function predict(bucket) {
+  $("predMsg").textContent = "";
+  if (!token) {
+    $("predMsg").textContent = "Log in to predict.";
+    return;
+  }
+  // Ask the server which over is open, so the number is never stale.
+  const m = await (await fetch("/api/matches/demo")).json();
+  const res = await fetch("/api/matches/demo/predictions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+    body: JSON.stringify({ innings: m.innings, over: m.open_over, bucket }),
+  });
+  const data = await res.json().catch(() => ({}));
+  $("predMsg").textContent = res.ok
+    ? `Predicted ${bucket} runs for over ${m.open_over}`
+    : data.detail || "Request failed";
+}
+
+function renderScore() {
+  const overs = `${Math.floor(legal / 6)}.${legal % 6}`;
+  const rr = legal ? (runs / (legal / 6)).toFixed(2) : "0.00";
+  $("score").textContent = `${runs}/${wickets} (${overs} ov) · RR ${rr}`;
+}
+
+function addBall(b) {
+  if (b.seq <= lastSeq) return; // ignore duplicates from replay overlap
+  lastSeq = b.seq;
+  runs += b.runs;
+  if (b.wicket) wickets++;
+  if (b.is_legal) legal++;
+  renderScore();
+
+  const feed = $("feed");
+  if (!feed.dataset.started) {
+    feed.textContent = "";
+    feed.dataset.started = "1";
+  }
+  const line = document.createElement("div");
+  const label = b.wicket ? "WICKET" : `${b.runs}${b.extras ? " (" + b.extras + ")" : ""}`;
+  line.textContent = `${b.over}.${b.ball_in_over}  ${b.bowler} to ${b.batter}: ${label}`;
+  feed.prepend(line);
+}
+
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws?matchId=demo&since=${lastSeq}`);
+  ws.onopen = () => ($("status").textContent = "Live");
+  ws.onmessage = (e) => addBall(JSON.parse(e.data));
+  ws.onclose = () => {
+    $("status").textContent = "Reconnecting…";
+    setTimeout(connect, 2000);
+  };
+}
+
+async function loadBoard() {
+  try {
+    const d = await (await fetch("/api/matches/demo/leaderboard")).json();
+    const ol = $("board");
+    ol.textContent = "";
+    if (!d.leaderboard.length) {
+      ol.innerHTML = '<li class="muted">No predictions yet</li>';
+      return;
+    }
+    for (const row of d.leaderboard) {
+      const li = document.createElement("li");
+      li.textContent = `${row.name}: ${row.points} pts (${row.predictions} predictions)`;
+      ol.appendChild(li);
+    }
+  } catch {
+    $("board").innerHTML = '<li class="err">Could not load leaderboard</li>';
+  }
+}
+
+$("login").onclick = () =>
+  authRequest("/api/auth/login", { email: $("email").value, password: $("password").value });
+$("signup").onclick = () =>
+  authRequest("/api/auth/signup", {
+    email: $("email").value,
+    password: $("password").value,
+    name: $("name").value,
+  });
+document.querySelectorAll(".bucket").forEach((btn) => {
+  btn.onclick = () => predict(btn.dataset.bucket);
+});
+
+setLoggedIn(Boolean(token));
+connect();
+loadBoard();
+setInterval(loadBoard, 5000);
+</script>
+</body>
+</html>
