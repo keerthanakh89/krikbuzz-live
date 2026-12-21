@@ -19,8 +19,4 @@ To be completed.
 
 ## AI usage log
 
-<<<<<<< HEAD
 To be completed.
-=======
-To be completed.
->>>>>>> f353e2b (Add README and ARCHITECTURE placeholders)
