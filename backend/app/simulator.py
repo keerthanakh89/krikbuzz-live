@@ -82,6 +82,23 @@ def next_ball(state: SimState) -> dict:
     return ball
 
 
+def to_message(data: dict) -> dict:
+    return {
+        "type": "ball",
+        "seq": data["seq"],
+        "innings": data["innings"],
+        "over": data["over"],
+        "ball_in_over": data["ball_in_over"],
+        "batter": data["batter"],
+        "bowler": data["bowler"],
+        "runs": data["runs"],
+        "extras": data["extras"],
+        "is_legal": bool(data["is_legal"]),
+        "wicket": bool(data["wicket"]),
+        "commentary": None,
+    }
+
+
 def ensure_demo_match(db) -> Match:
     match = db.get(Match, MATCH_ID)
     if match is None:
@@ -110,7 +127,7 @@ def save_state(match: Match, state: SimState) -> None:
     match.bowler_idx = state.bowler_idx
 
 
-def run_forever() -> None:
+def run_forever(on_ball=None) -> None:
     with SessionLocal() as db:
         match = ensure_demo_match(db)
         state = load_state(db, match)
@@ -127,9 +144,13 @@ def run_forever() -> None:
                 )
             )
             save_state(match, state)
-            db.commit()
+            db.commit()  # save to the database before broadcasting
+        if on_ball is not None:
+            on_ball(to_message(data))
         time.sleep(BALL_INTERVAL_SECONDS)
-def start_simulator() -> None:
+
+
+def start_simulator(on_ball=None) -> None:
     Base.metadata.create_all(bind=engine)
-    thread = threading.Thread(target=run_forever, daemon=True)
+    thread = threading.Thread(target=run_forever, kwargs={"on_ball": on_ball}, daemon=True)
     thread.start()
