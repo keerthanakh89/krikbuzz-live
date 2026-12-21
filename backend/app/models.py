@@ -10,7 +10,11 @@ class Match(Base):
     id = Column(String, primary_key=True)
     title = Column(String, nullable=False)
     status = Column(String, nullable=False, default="live")
-
+    innings = Column(Integer, nullable=False, default=1)
+    over = Column(Integer, nullable=False, default=0)
+    legal_in_over = Column(Integer, nullable=False, default=0)
+    batter_idx = Column(Integer, nullable=False, default=0)
+    bowler_idx = Column(Integer, nullable=False, default=0)
 
 class Ball(Base):
     __tablename__ = "balls"
