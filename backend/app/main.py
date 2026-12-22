@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
+from app.ask import router as ask_router
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
