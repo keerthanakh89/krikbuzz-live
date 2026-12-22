@@ -115,6 +115,7 @@ function renderScore() {
 
 function addBall(b) {
   if (b.seq <= lastSeq) return; // ignore duplicates from replay overlap
+  if (b.innings !== window.currentInnings) { runs = 0; wickets = 0; legal = 0; window.currentInnings = b.innings; }
   lastSeq = b.seq;
   runs += b.runs;
   if (b.wicket) wickets++;
