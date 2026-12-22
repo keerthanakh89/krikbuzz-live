@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Ball
+from app.models import Ball, Match
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
 
@@ -21,6 +21,20 @@ def ball_to_dict(b: Ball) -> dict:
         "is_legal": bool(b.is_legal),
         "wicket": bool(b.wicket),
         "commentary": b.commentary,
+    }
+
+
+@router.get("/{match_id}")
+def match_state(match_id: str, db: Session = Depends(get_db)):
+    match = db.get(Match, match_id)
+    if match is None:
+        raise HTTPException(status_code=404, detail="Match not found")
+    return {
+        "id": match.id,
+        "title": match.title,
+        "innings": match.innings,
+        "current_over": match.over,
+        "open_over": match.over + 1,
     }
 
 
