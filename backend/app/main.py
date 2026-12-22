@@ -28,6 +28,7 @@ app.include_router(auth_router)
 app.include_router(matches_router)
 app.include_router(predictions_router)
 app.include_router(realtime_router)
+app.include_router(ask_router)
 
 
 @app.get("/api/health")
