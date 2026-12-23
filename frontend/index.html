@@ -15,8 +15,8 @@
   .row { display: flex; gap: 8px; }
   .row button { flex: 1; }
   .score { font-size: 1.3rem; font-weight: 600; margin: 4px 0 8px; }
-  .feed { max-height: 260px; overflow: auto; font-size: .92rem; }
-  .feed div { padding: 6px 0; border-bottom: 1px solid #eee; }
+  .feed, .chat { max-height: 260px; overflow: auto; font-size: .92rem; }
+  .feed div, .chat div { padding: 6px 0; border-bottom: 1px solid #eee; }
   .muted { color: #666; font-size: .9rem; }
   .err { color: #b91c1c; font-size: .9rem; }
 </style>
@@ -57,6 +57,14 @@
 </section>
 
 <section>
+  <h2>Fan chat</h2>
+  <div id="chatBox" class="chat"><p class="muted">No messages yet</p></div>
+  <input id="chatInput" maxlength="200" placeholder="Say something about the match" disabled>
+  <button id="chatSend" disabled>Send</button>
+  <p id="chatMsg" class="err" role="alert"></p>
+</section>
+
+<section>
   <h2>Leaderboard</h2>
   <ol id="board"><li class="muted">Loading…</li></ol>
 </section>
@@ -68,6 +76,8 @@ let lastSeq = 0, runs = 0, wickets = 0, legal = 0;
 
 function setLoggedIn(on) {
   document.querySelectorAll(".bucket").forEach((b) => (b.disabled = !on));
+  $("chatInput").disabled = !on;
+  $("chatSend").disabled = !on;
 }
 
 async function authRequest(path, body) {
@@ -94,7 +104,6 @@ async function predict(bucket) {
     $("predMsg").textContent = "Log in to predict.";
     return;
   }
-  // Ask the server which over is open, so the number is never stale.
   const m = await (await fetch("/api/matches/demo")).json();
   const res = await fetch("/api/matches/demo/predictions", {
     method: "POST",
@@ -107,6 +116,27 @@ async function predict(bucket) {
     : data.detail || "Request failed";
 }
 
+async function sendChat() {
+  $("chatMsg").textContent = "";
+  if (!token) {
+    $("chatMsg").textContent = "Log in to chat.";
+    return;
+  }
+  const text = $("chatInput").value.trim();
+  if (!text) return;
+  const res = await fetch("/api/matches/demo/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+    body: JSON.stringify({ text }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    $("chatMsg").textContent = data.detail || "Message failed";
+    return;
+  }
+  $("chatInput").value = "";
+}
+
 function renderScore() {
   const overs = `${Math.floor(legal / 6)}.${legal % 6}`;
   const rr = legal ? (runs / (legal / 6)).toFixed(2) : "0.00";
@@ -115,7 +145,10 @@ function renderScore() {
 
 function addBall(b) {
   if (b.seq <= lastSeq) return; // ignore duplicates from replay overlap
-  if (b.innings !== window.currentInnings) { runs = 0; wickets = 0; legal = 0; window.currentInnings = b.innings; }
+  if (b.innings !== window.currentInnings) {
+    runs = 0; wickets = 0; legal = 0;
+    window.currentInnings = b.innings;
+  }
   lastSeq = b.seq;
   runs += b.runs;
   if (b.wicket) wickets++;
@@ -133,6 +166,18 @@ function addBall(b) {
   feed.prepend(line);
 }
 
+function addChat(m) {
+  const box = $("chatBox");
+  if (!box.dataset.started) {
+    box.textContent = "";
+    box.dataset.started = "1";
+  }
+  const line = document.createElement("div");
+  line.textContent = `${m.name}: ${m.text}`;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?matchId=demo&since=${lastSeq}`);
@@ -142,6 +187,13 @@ function connect() {
     $("status").textContent = "Reconnecting…";
     setTimeout(connect, 2000);
   };
+}
+
+function connectChat() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws/chat?matchId=demo`);
+  ws.onmessage = (e) => addChat(JSON.parse(e.data));
+  ws.onclose = () => setTimeout(connectChat, 2000);
 }
 
 async function loadBoard() {
@@ -171,12 +223,17 @@ $("signup").onclick = () =>
     password: $("password").value,
     name: $("name").value,
   });
+$("chatSend").onclick = sendChat;
+$("chatInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendChat();
+});
 document.querySelectorAll(".bucket").forEach((btn) => {
   btn.onclick = () => predict(btn.dataset.bucket);
 });
 
 setLoggedIn(Boolean(token));
 connect();
+connectChat();
 loadBoard();
 setInterval(loadBoard, 5000);
 </script>

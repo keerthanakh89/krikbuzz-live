@@ -1,13 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
-from app.ask import router as ask_router
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from app import models  # noqa: F401  registers the tables
+from app.ask import router as ask_router
 from app.auth import router as auth_router
+from app.chat import router as chat_router, ws_router as chat_ws_router
 from app.matches import router as matches_router
 from app.predictions import router as predictions_router
 from app.realtime import hub, router as realtime_router
@@ -29,6 +30,8 @@ app.include_router(matches_router)
 app.include_router(predictions_router)
 app.include_router(realtime_router)
 app.include_router(ask_router)
+app.include_router(chat_router)
+app.include_router(chat_ws_router)
 
 
 @app.get("/api/health")
