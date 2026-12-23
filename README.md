@@ -57,7 +57,7 @@ The SQLite database `krikbuzz.db` is created automatically on first run.
 
 Sign up on the page with any email and a password of at least 8 characters.
 
-For judges: [create one account on the live site and write its email and password here. Do not commit real passwords.]
+For judges: email `judge@example.com`, password `JudgeTest2026`. These are test credentials for this demo only.
 
 ## Feature status
 
